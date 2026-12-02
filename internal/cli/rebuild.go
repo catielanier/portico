@@ -28,11 +28,14 @@ var rebuildCmd = &cobra.Command{
 			return err
 		}
 
-		if err := syncRepositoriesForMutation(); err != nil {
+		// Resolve the installed CPV and verify its ebuild before touching
+		// repository state, sandbox files, or the interactive picker.
+		atoms, err = resolveExactRebuildAtoms(atoms)
+		if err != nil {
 			return err
 		}
 
-		if err := portage.CheckMissingPackageAtoms(atoms); err != nil {
+		if err := syncRepositoriesForMutation(); err != nil {
 			return err
 		}
 
@@ -72,6 +75,17 @@ var rebuildCmd = &cobra.Command{
 				return err
 			}
 
+			// Use metadata from this precise installed ebuild, not Portage's
+			// best visible (possibly newer) package version.
+			metadata, err := portage.LookupEbuildMetadata(atom, sandbox.Root)
+			if err != nil {
+				return err
+			}
+			queryResult.RequiredUse = metadata.RequiredUse
+			queryResult.Uses, err = useFlagsFromExactEbuild(metadata.IUSE, queryResult.Uses)
+			if err != nil {
+				return fmt.Errorf("incomplete USE metadata for %s: %w", atom, err)
+			}
 			queryResults = append(queryResults, queryResult)
 
 			selections := useflags.FromQuery(queryResult)

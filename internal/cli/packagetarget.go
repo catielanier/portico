@@ -19,32 +19,33 @@ func parsePackageTarget(value string) (packageTarget, error) {
 		return packageTarget{}, fmt.Errorf("package target cannot be empty")
 	}
 
-	parts := strings.Split(value, "@")
-	if len(parts) > 2 {
+	before, after, hasVersion := strings.Cut(value, "@")
+	if hasVersion && strings.Contains(after, "@") {
 		return packageTarget{}, fmt.Errorf("invalid package target %q: expected atom or atom@version", value)
 	}
 
-	atom := strings.TrimSpace(parts[0])
+	var atom, version string
+	atom = strings.TrimSpace(before)
+	if hasVersion {
+		version = strings.TrimSpace(after)
+		// Both atom::repo@version and atom@version::repo are accepted.
+		if v, repo, hasPostRepo := strings.Cut(version, "::"); hasPostRepo {
+			if strings.Contains(atom, "::") {
+				return packageTarget{}, fmt.Errorf("repository specified twice in %q", value)
+			}
+			version = v
+			atom += "::" + repo
+		}
+	}
 	if err := validateAtomShape(atom); err != nil {
 		return packageTarget{}, err
 	}
-
-	target := packageTarget{
-		Atom: atom,
+	if hasVersion {
+		if err := validatePackageVersion(version); err != nil {
+			return packageTarget{}, err
+		}
 	}
-
-	if len(parts) == 1 {
-		return target, nil
-	}
-
-	version := strings.TrimSpace(parts[1])
-	if err := validatePackageVersion(version); err != nil {
-		return packageTarget{}, err
-	}
-
-	target.Version = version
-
-	return target, nil
+	return packageTarget{Atom: atom, Version: version}, nil
 }
 
 func parsePackageTargets(args []string) ([]packageTarget, error) {
@@ -140,5 +141,10 @@ func (t packageTarget) PortageAtom() string {
 }
 
 func exactVersionAtom(atom string, packageVersion string) string {
-	return "=" + strings.TrimSpace(atom) + "-" + strings.TrimSpace(packageVersion)
+	atom = strings.TrimSpace(atom)
+	packageVersion = strings.TrimSpace(packageVersion)
+	if pkg, repo, ok := strings.Cut(atom, "::"); ok {
+		return "=" + pkg + "-" + packageVersion + "::" + repo
+	}
+	return "=" + atom + "-" + packageVersion
 }

@@ -7,7 +7,7 @@ import (
 	"github.com/spf13/cobra"
 )
 
-var simpleAtomPattern = regexp.MustCompile(`^[A-Za-z0-9+_.-]+/[A-Za-z0-9+_.-]+$`)
+var simpleAtomPattern = regexp.MustCompile(`^[A-Za-z0-9+_.-]+/[A-Za-z0-9+_.-]+(?:::[A-Za-z0-9+_.-]+)?$`)
 
 func validateSingleAtomArg(cmd *cobra.Command, args []string) error {
 	if err := cobra.ExactArgs(1)(cmd, args); err != nil {

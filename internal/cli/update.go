@@ -2,6 +2,7 @@ package cli
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"sort"
 	"strings"
@@ -50,6 +51,22 @@ var updateCmd = &cobra.Command{
 
 		maskActions := NewInstallMaskActions()
 
+		interactiveUSE, err := cmd.Flags().GetBool("use")
+		if err != nil {
+			return err
+		}
+		var selected updateSelection
+		if interactiveUSE {
+			selected, err = prepareUpdateSelection(atoms[0], sandbox, maskActions)
+			if errors.Is(err, errUpdateUseCancelled) || isRequiredUseResolutionCancelled(err) {
+				fmt.Println("Update cancelled.")
+				return nil
+			}
+			if err != nil {
+				return err
+			}
+		}
+
 		pretendResolution, err := resolveUpdatePretendProblemsInSandbox(atoms, sandbox, maskActions)
 		if err != nil {
 			if isRequiredUseResolutionCancelled(err) {
@@ -58,6 +75,19 @@ var updateCmd = &cobra.Command{
 			}
 
 			return err
+		}
+
+		// Keep the post-selection changes separate: real package.use writes
+		// must follow the same order as the validated sandbox writes.
+		subsequentUseChanges := append([]portage.RequiredUseChange(nil), pretendResolution.RequiredUseChanges...)
+		if interactiveUSE {
+			pretendResolution.RequiredUseChanges = mergeRequiredUseForUpdate(selected.PriorUseChanges, pretendResolution.RequiredUseChanges)
+			if pretendResolution.Err == nil {
+				final, err := updateTargetFromPretend(pretendResolution.Result.Raw, atoms[0], false)
+				if err != nil || final != selected.Atom {
+					return fmt.Errorf("the validated update target changed from %s to %s; refusing to persist USE changes", selected.Atom, final)
+				}
+			}
 		}
 
 		t, err := i18n.New("en")
@@ -80,6 +110,12 @@ var updateCmd = &cobra.Command{
 			t,
 		)
 
+		if interactiveUSE && len(selected.Flags) > 0 {
+			fmt.Println()
+			fmt.Println(ui.Accent("Selected package.use changes:"))
+			fmt.Printf("  %s %s\n", selected.Atom, renderUSEChangeTokens(selected.Flags))
+		}
+
 		if pretendResolution.Err != nil {
 			fmt.Println()
 			fmt.Println(ui.Error("Portico could not resolve the remaining update blocker safely."))
@@ -97,8 +133,11 @@ var updateCmd = &cobra.Command{
 			return nil
 		}
 
-		if updateHasConfigurationChanges(maskActions, pretendResolution.RequiredUseChanges) {
+		if updateHasConfigurationChanges(maskActions, pretendResolution.RequiredUseChanges) || len(selected.Flags) > 0 {
 			if err := ui.RunStep("Writing Portage configuration", func() error {
+				if interactiveUSE {
+					return applyInteractiveUpdateConfigToSystem(selected, subsequentUseChanges, maskActions)
+				}
 				_, err := applyInstallConfigToSystem(
 					map[string][]string{},
 					maskActions,
