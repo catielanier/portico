@@ -24,6 +24,9 @@ func resolvePackageSourcesForInstall(
 		}
 
 		if hasExplicitRepositoryQualifier(atom) {
+			if err := portage.CheckMissingPackageAtom(atom); err != nil {
+				return nil, err
+			}
 			resolved = append(resolved, atom)
 			continue
 		}

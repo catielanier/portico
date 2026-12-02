@@ -32,6 +32,10 @@ var rebuildCmd = &cobra.Command{
 			return err
 		}
 
+		if err := portage.CheckMissingPackageAtoms(atoms); err != nil {
+			return err
+		}
+
 		var sandbox *portage.ConfigSandbox
 
 		if err := ui.RunStep("Creating temporary Portage config sandbox", func() error {

@@ -26,6 +26,9 @@ var queryCmd = &cobra.Command{
 
 		result, err := querier.Query(atom)
 		if err != nil {
+			if missingErr := portage.CheckMissingPackageAtom(atom); missingErr != nil {
+				return missingErr
+			}
 			return err
 		}
 

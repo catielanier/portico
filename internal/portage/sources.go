@@ -68,8 +68,12 @@ func runPackageSourceDiscovery(atom string) (string, error) {
 	if err != nil {
 		// `emerge -pvO` can exit non-zero when all available candidates are masked,
 		// but that output is still useful for source discovery.
-		if output != "" && strings.Contains(output, "All ebuilds that could satisfy") {
+		if output != "" && strings.Contains(strings.ToLower(output), "all ebuilds that could satisfy") {
 			return output, nil
+		}
+
+		if IsMissingEbuildsOutput(output, atom) {
+			return output, NewAtomNotFoundError(atom)
 		}
 
 		return output, fmt.Errorf("emerge -pvO %s failed: %w", atom, err)
