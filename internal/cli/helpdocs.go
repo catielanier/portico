@@ -4,6 +4,7 @@ import (
 	"strings"
 
 	"github.com/catielanier/portico/internal/i18n"
+	"github.com/catielanier/portico/internal/privilege"
 	"github.com/spf13/cobra"
 )
 
@@ -189,8 +190,31 @@ func applyCommandHelpSpec(
 	}
 
 	if spec.ExampleKey != "" {
-		command.Example = translator.T(spec.ExampleKey, data)
+		examples := translator.T(spec.ExampleKey, data)
+		command.Example = formatPrivilegedHelpExamples(examples)
 	}
+}
+
+func formatPrivilegedHelpExamples(raw string) string {
+	choice := privilege.Resolve()
+	lines := strings.Split(raw, "\n")
+
+	for i, line := range lines {
+		trimmed := strings.TrimSpace(line)
+
+		if !strings.HasPrefix(trimmed, "sudo portico ") {
+			continue
+		}
+
+		indent := line[:len(line)-len(strings.TrimLeft(line, " \t"))]
+
+		// These are existing static help examples, not arbitrary user input.
+		// Individual executable arguments are quoted by Choice.Format.
+		args := strings.Fields(strings.TrimPrefix(trimmed, "sudo "))
+		lines[i] = indent + choice.Format(args...)
+	}
+
+	return strings.Join(lines, "\n")
 }
 
 func normalizedCommandPath(command *cobra.Command) string {

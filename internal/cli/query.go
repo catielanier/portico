@@ -4,6 +4,7 @@ import (
 	"fmt"
 
 	"github.com/catielanier/portico/internal/portage"
+	"github.com/catielanier/portico/internal/privilege"
 	"github.com/catielanier/portico/internal/ui"
 	"github.com/spf13/cobra"
 )
@@ -22,9 +23,7 @@ var queryCmd = &cobra.Command{
 			return err
 		}
 
-		querier := portage.NewEqueryQuerier()
-
-		result, err := querier.Query(atom)
+		result, err := portage.NewEqueryQuerier().Query(atom)
 		if err != nil {
 			if missingErr := portage.CheckMissingPackageAtom(atom); missingErr != nil {
 				return missingErr
@@ -33,7 +32,6 @@ var queryCmd = &cobra.Command{
 		}
 
 		renderQueryResult(result)
-
 		return nil
 	},
 }
@@ -61,8 +59,20 @@ func renderQueryResult(result *portage.PackageQuery) {
 
 	fmt.Println()
 	fmt.Println(ui.Accent("Next:"))
-	fmt.Printf("  sudo portico install %s\n", result.Atom)
-	fmt.Printf("  sudo portico rebuild %s\n", result.Atom)
+
+	choice := privilege.Resolve()
+	if notice := privilegeNotice(choice); notice != "" {
+		fmt.Println(ui.Warning(notice))
+	}
+
+	fmt.Printf(
+		"  %s\n",
+		choice.Format("portico", "install", result.Atom),
+	)
+	fmt.Printf(
+		"  %s\n",
+		choice.Format("portico", "rebuild", result.Atom),
+	)
 }
 
 func renderUseFlagSummary(result *portage.PackageQuery) {
@@ -110,6 +120,7 @@ func renderUseFlagSummary(result *portage.PackageQuery) {
 
 		if showInstalledColumn {
 			installedState := ui.Muted("?")
+
 			if flag.Installed != nil {
 				if *flag.Installed {
 					installedState = ui.Muted("+")
@@ -118,9 +129,18 @@ func renderUseFlagSummary(result *portage.PackageQuery) {
 				}
 			}
 
-			fmt.Printf("  %s %s  %-34s\n", useState, installedState, flag.Name)
+			fmt.Printf(
+				"  %s %s  %-34s\n",
+				useState,
+				installedState,
+				flag.Name,
+			)
 		} else {
-			fmt.Printf("  %s  %-34s\n", useState, flag.Name)
+			fmt.Printf(
+				"  %s  %-34s\n",
+				useState,
+				flag.Name,
+			)
 		}
 
 		if flag.Description != "" {

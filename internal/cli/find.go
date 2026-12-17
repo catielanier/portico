@@ -5,7 +5,9 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/catielanier/portico/internal/i18n"
 	"github.com/catielanier/portico/internal/portage"
+	"github.com/catielanier/portico/internal/privilege"
 	"github.com/catielanier/portico/internal/ui"
 	"github.com/spf13/cobra"
 )
@@ -21,9 +23,7 @@ var findCmd = &cobra.Command{
 			return err
 		}
 
-		searcher := portage.NewEmergeSearcher()
-
-		results, err := searcher.Find(query)
+		results, err := portage.NewEmergeSearcher().Find(query)
 		if err != nil {
 			return err
 		}
@@ -40,23 +40,54 @@ func maybeSyncNeverSyncedRepositories() error {
 		return err
 	}
 
-	neverSyncedRepositories := dedupeRepositories(portage.NeverSyncedRepositories(repositories))
-	if len(neverSyncedRepositories) == 0 {
+	pending := dedupeRepositories(
+		portage.NeverSyncedRepositories(repositories),
+	)
+
+	if len(pending) == 0 {
 		return nil
 	}
 
-	fmt.Println(ui.Warning("Portico noticed some enabled repositories have not been synced yet:"))
+	fmt.Println(ui.Warning(
+		i18n.MustDefault().T("privilege_repos_unsynced", nil),
+	))
 	fmt.Println()
 
-	for _, repository := range neverSyncedRepositories {
+	for _, repository := range pending {
 		fmt.Printf("  %s\n", repository.Name)
 	}
-
-	fmt.Println()
-	fmt.Println(ui.Warning("Packages from these repositories will not appear in search results until they are synced."))
 	fmt.Println()
 
-	confirmed, err := confirmDefaultNo("Sync these repositories now?")
+	if !privilege.IsRoot() {
+		fmt.Println(
+			i18n.MustDefault().T("privilege_sync_manual", nil),
+		)
+
+		choice := privilege.Resolve()
+
+		if notice := privilegeNotice(choice); notice != "" {
+			fmt.Println(ui.Warning(notice))
+		}
+
+		for _, repository := range pending {
+			fmt.Printf(
+				"  %s\n",
+				choice.Format(
+					"portico",
+					"repo",
+					"sync",
+					repository.Name,
+				),
+			)
+		}
+
+		fmt.Println()
+		return nil
+	}
+
+	confirmed, err := confirmDefaultNo(
+		i18n.MustDefault().T("privilege_sync_confirm", nil),
+	)
 	if err != nil {
 		return err
 	}
@@ -67,16 +98,15 @@ func maybeSyncNeverSyncedRepositories() error {
 
 	syncer := portage.NewRepositorySyncer()
 
-	if err := prepareRepositorySyncer(syncer); err != nil {
-		return err
-	}
-
-	for _, repository := range neverSyncedRepositories {
+	for _, repository := range pending {
 		repository := repository
 
-		if err := ui.RunStepContext("Syncing "+repository.Name, func(ctx context.Context) error {
-			return syncer.SyncContext(ctx, repository.Name)
-		}); err != nil {
+		if err := ui.RunStepContext(
+			"Syncing "+repository.Name,
+			func(ctx context.Context) error {
+				return syncer.SyncContext(ctx, repository.Name)
+			},
+		); err != nil {
 			return err
 		}
 	}
@@ -84,7 +114,10 @@ func maybeSyncNeverSyncedRepositories() error {
 	return nil
 }
 
-func renderFindResults(query string, results []portage.SearchResult) {
+func renderFindResults(
+	query string,
+	results []portage.SearchResult,
+) {
 	fmt.Println(ui.Selected("Portico Find"))
 	fmt.Println()
 	fmt.Println(ui.Accent("Search:"))
@@ -118,6 +151,7 @@ func renderFindResults(query string, results []portage.SearchResult) {
 				}
 
 				styledStatus := ui.Success(status)
+
 				switch strings.ToLower(status) {
 				case "masked":
 					styledStatus = ui.Warning(status)
@@ -126,9 +160,18 @@ func renderFindResults(query string, results []portage.SearchResult) {
 				}
 
 				if version == "" {
-					fmt.Printf("      %-10s %s\n", source.Repository, styledStatus)
+					fmt.Printf(
+						"      %-10s %s\n",
+						source.Repository,
+						styledStatus,
+					)
 				} else {
-					fmt.Printf("      %-10s %-12s %s\n", source.Repository, version, styledStatus)
+					fmt.Printf(
+						"      %-10s %-12s %s\n",
+						source.Repository,
+						version,
+						styledStatus,
+					)
 				}
 			}
 		}
@@ -137,12 +180,36 @@ func renderFindResults(query string, results []portage.SearchResult) {
 	}
 
 	fmt.Println(ui.Accent("Next:"))
+
+	choice := privilege.Resolve()
+	if notice := privilegeNotice(choice); notice != "" {
+		fmt.Println(ui.Warning(notice))
+	}
+
 	if len(results) == 1 {
-		fmt.Printf("  portico query %s\n", results[0].Atom)
-		fmt.Printf("  sudo portico install %s\n", results[0].Atom)
+		fmt.Printf(
+			"  %s\n",
+			privilege.ShellJoin(
+				"portico",
+				"query",
+				results[0].Atom,
+			),
+		)
+
+		fmt.Printf(
+			"  %s\n",
+			choice.Format(
+				"portico",
+				"install",
+				results[0].Atom,
+			),
+		)
 		return
 	}
 
 	fmt.Println("  portico query <atom>")
-	fmt.Println("  sudo portico install <atom>")
+	fmt.Printf(
+		"  %s\n",
+		choice.Format("portico", "install", "<atom>"),
+	)
 }

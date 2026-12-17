@@ -787,3 +787,33 @@ other = "become your BIOS therapist"
 
 [joke.overlay_goblins]
 other = "pretend overlays are not where the goblins keep their furniture"
+
+[privilege_root_required]
+other = "This operation requires root privileges."
+
+[privilege_please_run]
+other = "Please run:"
+
+[privilege_please_run_as_root]
+other = "Please run the following command as root:"
+
+[privilege_root_shell]
+other = "a root shell"
+
+[privilege_preference_missing]
+other = "Warning: Preferred escalation utility '{{.Preferred}}' was not found. Falling back to {{.Fallback}}."
+
+[privilege_preference_unknown]
+other = "Warning: Unsupported escalation preference '{{.Preferred}}'. Falling back to {{.Fallback}}."
+
+[privilege_config_unreadable]
+other = "Warning: Could not read privilege configuration ({{.Reason}}). Falling back to {{.Fallback}}."
+
+[privilege_repos_unsynced]
+other = "Some enabled repositories have not been synced yet. Their packages may be missing from search results."
+
+[privilege_sync_manual]
+other = "To synchronize these repositories, run:"
+
+[privilege_sync_confirm]
+other = "Synchronize these repositories now?"

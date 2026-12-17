@@ -5,13 +5,10 @@ import (
 	"fmt"
 
 	"github.com/catielanier/portico/internal/portage"
+	"github.com/catielanier/portico/internal/privilege"
 	"github.com/spf13/cobra"
 )
 
-// These checks run after Cobra's argument validation but before RunE.
-//
-// An invalid command/state combination stops before repository
-// synchronization, sandbox creation, USE selection, or emerge.
 func init() {
 	installCmd.PreRunE = installedStatePreRun("install")
 	rebuildCmd.PreRunE = installedStatePreRun("rebuild")
@@ -22,8 +19,11 @@ func installedStatePreRun(
 	action string,
 ) func(*cobra.Command, []string) error {
 	return func(_ *cobra.Command, args []string) error {
+		if !privilege.IsRoot() {
+			return requireRoot(action + " packages")
+		}
+
 		if action == "update" && len(args) == 0 {
-			// Global @world updates have no individual input atom.
 			return nil
 		}
 
@@ -55,8 +55,6 @@ func validateInstalledStates(
 	for _, atom := range atoms {
 		state, err := lookup(atom)
 		if err != nil {
-			// An unavailable VDB query is not proof of absence.
-			// Fail closed before any transaction side effects.
 			return err
 		}
 
@@ -95,7 +93,8 @@ func validateInstalledStates(
 
 		default:
 			return fmt.Errorf(
-				"unsupported package action %q", action,
+				"unsupported package action %q",
+				action,
 			)
 		}
 	}
