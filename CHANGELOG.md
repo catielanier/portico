@@ -4,6 +4,38 @@ All notable changes to Portico will be documented in this file.
 
 Portico follows semantic versioning before 1.0 loosely: patch releases may still include internal refactors when they support bug fixes.
 
+## [0.5.7] - 2026-12-17
+
+### Added
+
+- Added actionable errors and package suggestions for nonexistent atoms.
+- Added installed-state validation for `install`, `rebuild`, and targeted `update` commands.
+- Added exact-version rebuilding, including Gentoo revision suffixes, preventing unintended package upgrades.
+- Added `portico update <atom> --use` for interactive USE flag selection when updating a single package.
+- Added support for `sudo`, `sudo-rs`, `doas`, `run0`, `pkexec`, and `su`, with automatic executable discovery and configurable preferences.
+
+### Changed
+
+- Enforced distinct command behavior: install new packages, rebuild installed versions, and update existing packages.
+- Improved version-qualified atom parsing, including repository qualifiers.
+- Updated privilege-related messages and command suggestions to use available escalation utilities.
+- Removed automatic `sudo` authentication from repository synchronization.
+- Privileged operations now rely on effective UID detection rather than the method used to obtain root privileges.
+
+### Fixed
+
+- Fixed raw Portage errors appearing for nonexistent package atoms.
+- Fixed `install` and `rebuild` accepting inappropriate installed states.
+- Fixed rebuilds potentially selecting newer package versions.
+- Fixed USE flag selection potentially displaying metadata from an incorrect package version.
+- Improved early validation for invalid operations and unsupported `update --use` combinations.
+
+### Internal
+
+- Centralized privilege escalation discovery and command formatting in `internal/privilege`.
+- Added regression tests for package discovery, installed-state validation, exact-version rebuilds, update USE selection, and privilege utility handling.
+- Removed the compiled `portico` executable from source tracking and added it to `.gitignore`.
+
 ## [0.5.6] - 2026-10-03
 
 ### Added
